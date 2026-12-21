@@ -13,7 +13,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\ChatRoute.exe, .\sdk\WinDivert.dll
 
 依次对照 `entrySha256`、`files` 和 `displaySha256`。忽略十六进制字母的大小写。即使名称和版本一样，重新编译后也可能得到不同的值。遇到不一致，请先核对下载来源。
 
-配置器还会核对启动清单。它使用随版本内置的目录快照。请按对应版本的 [快照记录](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/master/src/VerifiedPrograms.json) 找到本仓库的提交，再查看该次提交的目录。目录更新或撤销后，旧配置器仍使用原快照。核对只说明检查时指定文件和清单相符，不能保证安全、兼容或运行成功。
+配置器还会核对启动清单。它使用随版本内置的目录快照。在支持验证的配置器中，点程序详情里的“验证记录”，即可查看该版本使用的目录。也可以从对应版本源码中的 `src/VerifiedPrograms.json` 查看 `commit` 字段。参见[首份快照](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/8f48d90e6c75e19f200eb711bb9cbc61123d3923/src/VerifiedPrograms.json)。目录更新或撤销后，旧配置器仍使用原快照。核对只说明检查时指定文件和清单相符，不能保证安全、兼容或运行成功。
 
 ## 维护规则
 
