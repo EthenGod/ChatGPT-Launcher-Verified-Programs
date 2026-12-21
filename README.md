@@ -1,6 +1,6 @@
 # ChatGPT Launcher 已验证附加程序
 
-这里是 [ChatGPT Launcher](https://github.com/EthenGod/ChatGPT-Proxy-Launcher) 的公开核对目录。只收录审查过的特定构建。当前收录 [ChatRoute 0.3.0](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/tree/0d91104c2a7434ce57a9c2497fa6cb4376239d2a/extensions/chatroute)。请在 [catalog.json](catalog.json) 查看开发者、项目、版本和文件的 SHA-256。
+这里是 [ChatGPT Launcher](https://github.com/EthenGod/ChatGPT-Proxy-Launcher) 的公开核对目录。只收录审查过的特定构建。请在 [catalog.json](catalog.json) 查看开发者、项目、版本和文件的 SHA-256。
 
 ## 自己核对
 
