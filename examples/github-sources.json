@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "type": "github",
+      "id": "io.example.notes",
+      "name": "Example Notes",
+      "developer": "Example",
+      "repository": "example-owner/example-notes",
+      "repositoryId": 123456789,
+      "ownerId": 12345678,
+      "minimumVersion": "1.2.0",
+      "entry": "Notes.exe",
+      "dependencies": [
+        "bin/Support.dll"
+      ],
+      "launchPolicySha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "release": {
+        "method": "assets",
+        "tagTemplate": "v{version}",
+        "assets": {
+          "Notes.exe": "Notes-{version}-x64.exe",
+          "companion.json": "companion.json",
+          "companion.ui.json": "companion.ui.json",
+          "bin/Support.dll": "Support.dll"
+        }
+      }
+    },
+    {
+      "type": "github",
+      "id": "io.example.timer",
+      "name": "Example Timer",
+      "developer": "Example",
+      "repository": "example-owner/example-tools",
+      "repositoryId": 234567890,
+      "ownerId": 12345678,
+      "minimumVersion": "2.0.0",
+      "entry": "Timer.exe",
+      "dependencies": [
+        "bin/Clock.dll"
+      ],
+      "launchPolicySha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "release": {
+        "method": "manifest",
+        "asset": "timer.build.json"
+      }
+    }
+  ]
+}

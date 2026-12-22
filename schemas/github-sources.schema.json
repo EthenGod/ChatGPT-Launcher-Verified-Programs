@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GitHub 仓库来源目录 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "sources"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "sources": {
+      "type": "array",
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/source" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^(?=[^.]*\\.)[a-z][a-z0-9]*([.-][a-z0-9]+)+$",
+      "maxLength": 128
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,9})(\\.(0|[1-9][0-9]{0,9})){2}$",
+      "maxLength": 32
+    },
+    "githubId": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "entry": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9 _-]*\\.[eE][xX][eE]$",
+      "maxLength": 128
+    },
+    "dependency": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]([a-zA-Z0-9_.-]*[a-zA-Z0-9_-])?$",
+      "maxLength": 256
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "name", "developer", "repository", "repositoryId", "ownerId", "minimumVersion", "entry", "dependencies", "launchPolicySha256", "release"],
+      "properties": {
+        "type": { "const": "github" },
+        "id": { "$ref": "#/$defs/id" },
+        "name": {
+          "type": "string",
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$",
+          "maxLength": 80
+        },
+        "developer": {
+          "type": "string",
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$",
+          "maxLength": 100
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}$",
+          "maxLength": 140
+        },
+        "repositoryId": { "$ref": "#/$defs/githubId" },
+        "ownerId": { "$ref": "#/$defs/githubId" },
+        "minimumVersion": { "$ref": "#/$defs/version" },
+        "entry": { "$ref": "#/$defs/entry" },
+        "dependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/dependency" }
+        },
+        "launchPolicySha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "release": {
+          "oneOf": [
+            { "$ref": "#/$defs/assets" },
+            { "$ref": "#/$defs/manifest" }
+          ]
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "tagTemplate", "assets"],
+      "properties": {
+        "method": { "const": "assets" },
+        "tagTemplate": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9_.-]*\\{version\\}[a-zA-Z0-9_.-]*$",
+          "maxLength": 96
+        },
+        "assets": {
+          "type": "object",
+          "minProperties": 3,
+          "maxProperties": 11,
+          "propertyNames": {
+            "anyOf": [
+              { "$ref": "#/$defs/entry" },
+              { "$ref": "#/$defs/dependency" }
+            ]
+          },
+          "required": [
+            "companion.json",
+            "companion.ui.json"
+          ],
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(\\{version\\}[a-zA-Z0-9_.-]*)?$",
+            "maxLength": 160
+          }
+        }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "asset"],
+      "properties": {
+        "method": { "const": "manifest" },
+        "asset": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9_-][a-zA-Z0-9._-]*\\.json$",
+          "maxLength": 160
+        }
+      }
+    }
+  }
+}

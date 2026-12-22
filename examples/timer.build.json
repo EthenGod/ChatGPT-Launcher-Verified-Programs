@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "repositoryId": 234567890,
+  "tag": "suite-v5.1.0",
+  "sourceCommit": "1234567890abcdef1234567890abcdef12345678",
+  "id": "io.example.timer",
+  "version": "2.1.0",
+  "entry": "Timer.exe",
+  "entrySha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "manifestSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "displaySha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "files": {
+    "bin/Clock.dll": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  }
+}
