@@ -39,7 +39,7 @@
 
 `release.tagTemplate` 必须包含一个 `{version}`。把本机清单中的三段版本代入后，整个标签必须相同。如 `v{version}` 对应 `v1.2.0`。
 
-`release.assets` 的键是本机包内路径，值是 Release 附件名，可包含一次 `{version}`。键必须恰好覆盖 `entry`、`companion.json`、`companion.ui.json` 和所有 `dependencies`。每个名称展开后只能对应一个附件。逐一对照 GitHub 返回的文件大小和原始字节 SHA-256，无需下载程序。
+`release.assets` 的键是本机包内路径，值是 Release 附件名，可包含一次 `{version}`。键必须恰好覆盖 `entry`、`companion.json`、`companion.ui.json` 和所有 `dependencies`。每次核验都按实际版本展开，展开后的名称不得重复，且每个名称只能对应一个附件。逐一对照 GitHub 返回的文件大小和原始字节 SHA-256，无需下载程序。
 
 这种方式核对启动清单的**原始字节**。即使只改了缩进也不匹配。需要支持既有的清单规范化规则时，选择 `manifest`。
 
@@ -52,10 +52,19 @@
 3. `version` 必须对应本机程序版本。一个仓库可以统一发布多个程序。例如发布标签为 `suite-v5.1.0` 时，里面的计时器版本可以是 `2.1.0`。
 4. `entry` 和 `files` 的路径集合须与来源记录一致。按[固定构建的摘要规则](../CONTRIBUTING.md#固定构建的字段)核对 `entrySha256`、`manifestSha256`、`displaySha256` 和每个依赖。ZIP 或安装包的摘要不能替代解包后的文件摘要。
 
+## ChatRoute 如何迁移
+
+ChatRoute 随配置器分发，配置器写入本机代理端口和提权选项。使用 `manifest` 可以核对实际解包文件，同时沿用已有的配置规范化规则。
+
+1. 保留已收录的 `0.3.0` 固定构建。新构建使用更高的三段程序版本。首次迁移按“变更来源或权限”一次性审核发布仓库、启动规则及真实的不可变发布样本。在样本就绪前，不添加正式来源。
+2. 建议在启动器打包时，从本次实际内嵌的 `ChatRoute.exe`、`sdk/WinDivert.dll`、启动清单和展示文件生成 `chatroute.build.json`，随同一正式版发布。记录发布标签对应的源码提交。不得把配置器 EXE、源码 ZIP 或其他批次的摘要当作组件摘要。
+3. 若组件文件或摘要变化，升级 **ChatRoute 自身** 的版本。若只升级启动器并复用同一组件，可使用新标签和提交号再次附上相同版本的组件摘要。判定同版本是否换包，应比较组件文件与清单摘要，不比较发布标签或整份构建清单的字节。
+4. 后续符合原规则的版本无需再提目录 PR。启用开关、提权确认和链式启动就绪检查保持独立。来源核验不能授权执行或提升权限。
+
 ## 下一阶段的核验顺序
 
 1. 先查配置器独立审核并固定的目录快照。已收录的 ID 和版本只按固定构建判断。摘要不符时不得改走 GitHub。仅对未被固定的版本使用明确批准的 GitHub 规则。程序不能自行指定来源。
-2. 只查询已批准仓库的公开元数据。核对 `full_name`、`id`、`owner.id` 和仓库状态。仓库改名、转移、删除重建、变为私有或停用时停止匹配。不得跟随仓库重定向。显示结果前再次确认发布属于同一仓库。
+2. 独立固定来源目录与审核提交的摘要，联网结果无权改写规则。只查询已批准仓库的公开元数据。核对 `full_name`、`id`、`owner.id` 和仓库状态。仓库改名、转移、删除重建、变为私有或停用时停止匹配。不得跟随仓库重定向。显示结果前再次确认发布属于同一仓库。
 3. 使用 [GET /repos/{owner}/{repo}/releases/latest](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 返回的正式版。要求已发布、`draft=false`、`prerelease=false`、`immutable=true`。记录本次 Release ID、标签及附件 ID。只使用同一发布中的 `uploaded` 附件，要求 `digest` 为 `sha256:` 加 64 位十六进制。不得拼接不同发布的结果。
 4. 核对最低版本、程序身份、入口、发布文件、启动规则和全部依赖。展示文件的开发者须与审核记录一致，项目地址须指向记录中的 GitHub 仓库。路径按 Windows 规则查重，拒绝别名冲突、保留设备名、目录越界和重解析点。沿用固定构建的文件大小、数量和注册覆盖限制。仅标明发布来源匹配，不能声称已逐版人工审核。
 5. 查询超时、限流、证书异常、缺少摘要、名称重复、版本不符或任何文件无法确认时，均不给出 GitHub 匹配结果。不回退到其他标签、缓存的成功结果或可变分支。不影响普通启动和已有的固定构建核验。
@@ -75,4 +84,11 @@ Test-Json -LiteralPath ./examples/github-sources.json -SchemaFile ./schemas/gith
 Test-Json -LiteralPath ./examples/timer.build.json -SchemaFile ./schemas/github-build.schema.json
 ```
 
-均应返回 `True`。所有文件使用 UTF-8 无 BOM，拒绝重复键。结构检查不负责核实仓库所有权、跨记录的 ID 唯一性、版本数值上限、附件映射的完整性或真实文件摘要。这些仍须单独核对。
+均应返回 `True`。再使用受信任版本的[离线检查脚本](../tools/check.ps1)检查重复键、重复 ID、版本数值、路径冲突、附件覆盖和示例的关联关系。两个目录和构建清单各自不超过 60000 字节，使用 UTF-8 无 BOM。
+
+```powershell
+./tools/check.ps1
+./tools/check.ps1 -Sources ./examples/github-sources.json -Build ./examples/timer.build.json
+```
+
+检查外部 PR 时，使用已审核版本的脚本和 Schema，通过 `-Catalog`、`-Sources`、`-Build` 传入待查的本地 JSON 文件。不要运行投稿者提供的代码。脚本不联网，不确认仓库归属、真实附件或本机文件摘要，也不授予验证等级。

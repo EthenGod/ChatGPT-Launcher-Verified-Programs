@@ -11,7 +11,7 @@
 | 首次审核 | 从未收录该 ID | 开发者、项目、代表构建、权限、链式测试和所选核验类型 |
 | 更新构建 | 新增固定版本，或原构建重新打包 | 新旧版本和摘要、源码差异、构建来源和复测结果。优先使用新版本号 |
 | 更新信息 | 更正目录中文字或链接，未改变程序文件、发布主体或信任范围 | 修改前后值和可复查的公开依据 |
-| 变更来源或权限 | 切换核验类型、迁移仓库、更换所有者或发布流程、改变启动规则、依赖范围或权限 | 说明变更及风险，按首次审核复查，列出要停用的旧规则 |
+| 变更来源或权限 | 增加或切换核验类型、迁移仓库、更换所有者或发布流程、改变启动规则、依赖范围或权限 | 说明变更及风险，按首次审核复查，列出要停用的旧规则 |
 | 暂停或撤销 | 来源存疑、构建异常、项目退出 | 指明影响的 ID、版本、来源和公开证据，移除相应记录 |
 | 恢复收录 | 已暂停或撤销的程序申请重新加入 | 原处置 PR、修复证据、首个可信版本，按首次审核复查 |
 | 其他 | 规范、示例、工具或文档 | 目的、受影响的流程和验证结果 |
@@ -22,7 +22,7 @@
 
 - **固定构建**　改 [catalog.json](catalog.json)。每条只认一个 ID 和一个版本下的特定文件。每次换构建都要复审。同版本重新打包时说明原因和被替换的摘要。同一 ID 和版本不能保留两条。
 - **GitHub 仓库**　改 [github-sources.json](github-sources.json)。首次审核仓库、发布规则和代表构建。按[来源规范](docs/github.md)填写。将来接入后，符合原规则的新正式版无需逐次提 PR。**当前只定义格式，未启用在线核验。**
-- 同一程序可保留已审核的固定版本。想让现有配置器认识某个构建，仍须按固定构建流程收录并由启动器同步。两种记录的 ID 和发布主体应一致。
+- 同一程序可保留已审核的固定版本。已有固定记录的程序新增 GitHub 来源时，选“变更来源或权限”。见 [ChatRoute 迁移示例](docs/github.md#chatroute-如何迁移)。想让现有配置器认识某个构建，仍须按固定构建流程收录并由启动器同步。两种记录的 ID 和发布主体应一致。
 
 ## 首次审核需要什么
 
@@ -45,7 +45,7 @@
 
 摘要使用 64 个小写十六进制字符表示 SHA-256。EXE 和每个依赖最大 8 MiB，最多 8 个额外依赖。使用本地普通文件，拒绝硬链接、重解析点和离线占位文件。路径不能越出程序目录。ChatRoute 必须包含 `sdk/WinDivert.dll`。
 
-`manifestSha256` 按启动器的 [automation::WriteJson](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/master/src/AutomationJson.cpp) 计算。对象按键排序，无缩进，末尾一个 LF，使用 UTF-8。仅 ChatRoute 在检查字段、类型和范围后，将三个端口和提权开关还原到源码示例值。注册覆盖只允许 `enabled`。不要直接拿格式化文件的摘要填写该字段。见[配置器核对逻辑](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/master/src/VerifiedPrograms.h)。
+`manifestSha256` 按启动器的 [automation::WriteJson](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/master/src/AutomationJson.cpp) 计算。对象按键排序，无缩进，末尾一个 LF，使用 UTF-8。仅 ChatRoute 在检查字段、类型和范围后，将三个端口和提权开关分别还原为 `1080`、`0`、`0` 和 `false`。三个端口依次为 `socksPort`、`rtcSocksPort`、`quicSocksPort`。注册覆盖只允许 `enabled`。不要直接拿格式化文件的摘要填写该字段。见[配置器核对逻辑](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/master/src/VerifiedPrograms.h)。
 
 ## 维护者如何复核
 
