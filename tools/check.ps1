@@ -4,6 +4,7 @@
 param(
     [string]$Catalog = "$PSScriptRoot/../catalog.json",
     [string]$Sources = "$PSScriptRoot/../github-sources.json",
+    [string]$Settings = "$PSScriptRoot/../settings-rules.json",
     [string]$Build
 )
 $ErrorActionPreference = 'Stop'
@@ -91,6 +92,25 @@ foreach ($rule in $github.sources) {
         $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($value in $map.psbase.Values) {
             if (!$names.Add($value.Replace('{version}', $rule.minimumVersion))) { throw 'Ambiguous asset names.' }
+        }
+    }
+}
+$permissions = Read-Record $Settings 'settings-rules'
+$seenSettings = @{}
+foreach ($item in $permissions.rules) {
+    $key = "$($item.scope)/$($item.id)@$($item.version)"
+    if ($seenSettings.ContainsKey($key)) { throw 'Duplicate settings rule.' }
+    $seenSettings[$key] = $true
+    if ($item.keys -imatch '^(requestElevation|priority|entry|arguments|hostPath|workingDirectory|runtime|command|executable|dependsOn|constructor|prototype)$') {
+        throw 'Settings cannot grant execution privileges.'
+    }
+    if ($item.scope -ceq 'fixed') {
+        $pin = $pins["$($item.id)@$($item.version)"]
+        if (!$pin -or $pin.manifestSha256 -cne $item.policySha256) { throw 'Settings rule does not match a fixed build.' }
+    } else {
+        $rule = $rules[$item.id]
+        if (!$rule -or $rule.minimumVersion -cne $item.version -or $rule.launchPolicySha256 -cne $item.policySha256) {
+            throw 'Settings rule does not match a source policy.'
         }
     }
 }
