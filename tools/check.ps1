@@ -8,6 +8,7 @@ param(
     [string]$Build,
     [string]$Projects = "$PSScriptRoot/../trusted-projects.json",
     [string]$ReleaseRoot = "$PSScriptRoot/../release-root.json",
+    [string]$Withdrawals = "$PSScriptRoot/../release-withdrawals.json",
     [string]$ClientRoot
 )
 $ErrorActionPreference = 'Stop'
@@ -145,6 +146,9 @@ if ($Build) {
 . "$PSScriptRoot/index-common.ps1"
 $authority=Read-StrictJson ([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $ReleaseRoot).Path))
 Assert-ReleaseRoot $authority $github $trusted $permissions
+$revoked=Read-StrictJson ([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Withdrawals).Path))
+Assert-IndexSchema $revoked withdrawals
+if ([Text.Encoding]::UTF8.GetByteCount((Get-CanonicalText $revoked.denied)) -ge 3000) { throw 'Revocation list too large.' }
 foreach ($profile in $authority.programs) {
     if (!$profile.project -and !($fixed.programs | Where-Object id -CEQ $profile.id)) {
         throw 'A source-only index entry needs a reviewed fixed program.'

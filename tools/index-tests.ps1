@@ -3,7 +3,7 @@
 param([string]$Export)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-. "$PSScriptRoot/index-status.ps1"
+. "$PSScriptRoot/index-publish.ps1"
 function Reject([scriptblock]$Action) {
     try { $null=& $Action } catch { return }
     throw "Expected failure in $Action"
@@ -71,21 +71,21 @@ try {
     $record=New-Envelope $root $doc record $runner
     Reject { New-Envelope $root $doc record $issuer }
     $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $snapshot=New-ReleaseSnapshot $root $sources $fixed @($record) @() 1 $now 600 $issuer $null
+    $snapshot=New-ReleaseSnapshot $root $sources $fixed @($record) @() 1 $now $issuer $null
     $status=Read-Envelope $root (Read-StrictJson $snapshot.status) status
     if ($status.bundleSha256 -cne (Get-ByteHash $snapshot.records)) { throw 'Digest mismatch.' }
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 1 $now 600 $issuer $status }
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 2 $now 930 $issuer $status }
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record,$record) @() 2 $now 600 $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 1 $now $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 2 $now $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record,$record) @() 2 $now $issuer $status }
     $release.prerelease=$true
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 2 $now 600 $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 2 $now $issuer $status }
     $release.prerelease=$false
     $release.immutable='true'
     Reject { Collect }
     $release.immutable=$true
     $ref=$meta["$base/git/ref/tags/v1.0.0"]
     $ref.object.sha='b'*40
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 2 $now 600 $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) @() 2 $now $issuer $status }
     $ref.object.sha='a'*40
     $backupKey=[Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP256)
     try {
@@ -93,18 +93,18 @@ try {
         $next.epoch++
         $next.keys+=@{role='status';publicKey=(Get-Point $backupKey)}
         $banned=@('key:'+(Get-TextHash (Get-Point $issuer)))
-        Reject { New-ReleaseSnapshot $next $sources $fixed @($record) $banned 2 $now 600 $issuer $status }
-        $updated=New-ReleaseSnapshot $next $sources $fixed @($record) $banned 2 $now 600 $backupKey $status
+        Reject { New-ReleaseSnapshot $next $sources $fixed @($record) $banned 2 $now $issuer $status }
+        $updated=New-ReleaseSnapshot $next $sources $fixed @($record) $banned 2 $now $backupKey $status
         $null=Read-Envelope $next (Read-StrictJson $updated.status) status
         Reject { Read-Envelope $root (Read-StrictJson $updated.status) status }
     } finally { $backupKey.Dispose() }
     $fake=Clone $record; $fake.document+=' '
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($fake) @() 2 $now 600 $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($fake) @() 2 $now $issuer $status }
     $denied=@("id:$id","key:$($record.keyId)")
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) $denied 2 $now 600 $issuer $status }
-    $withdraw=New-ReleaseSnapshot $root $sources $fixed @() $denied 2 $now 600 $issuer $status
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record) $denied 2 $now $issuer $status }
+    $withdraw=New-ReleaseSnapshot $root $sources $fixed @() $denied 2 $now $issuer $status
     $revoked=Read-Envelope $root (Read-StrictJson $withdraw.status) status
-    Reject { New-ReleaseSnapshot $root $sources $fixed @() @() 3 $now 600 $issuer $revoked }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @() @() 3 $now $issuer $revoked }
     Reject { Read-StrictJson ([Text.Encoding]::UTF8.GetBytes('{"id":1,"id":2}')) }
     if ($Export) {
         if (Test-Path $Export) { throw 'New fixture directory required.' }
@@ -137,9 +137,95 @@ try {
     $first=New-Envelope $root (Collect) record $runner
     $second=New-Envelope $root (Get-ComponentRecord $root $sources $fixed $other.id '1.0.0' 7) record $runner
     $script:calls=0
-    $both=New-ReleaseSnapshot $root $sources $fixed @($first,$second) @() 1 $now 600 $issuer $null
+    $both=New-ReleaseSnapshot $root $sources $fixed @($first,$second) @() 1 $now $issuer $null
     if ($script:calls -ne 3 -or (Read-StrictJson $both.records).records.Count -ne 2) { throw 'Duplicate release lookup.' }
-    Reject { New-ReleaseSnapshot $root $sources $fixed @($record,$second) @() 2 $now 600 $issuer $status }
+    Reject { New-ReleaseSnapshot $root $sources $fixed @($record,$second) @() 2 $now $issuer $status }
+    $clear=Bytes @{schemaVersion=1;denied=@()}
+    $blocked=Bytes @{schemaVersion=1;denied=@("id:$id")}
+    $initial=New-ReleaseSnapshot $root $sources $fixed @() @() 1 ($now-180*86400) $issuer $null
+    $oldState=Read-IndexState $root $initial.status $initial.records $clear
+    if (New-IndexEvent $root $sources $fixed $oldState @() 0 0 $issuer $now) { throw 'Periodic re-signing.' }
+    Reject { Read-IndexState $root $both.status $initial.records $clear }
+    Reject { Get-ReleaseEventRecords $root $sources $fixed $oldState 99 7 $runner }
+    $candidates=@(Get-ReleaseEventRecords $root $sources $fixed $oldState 42 7 $runner)
+    if ($candidates.Count -ne 2) { throw 'Failed to discover both component versions.' }
+    Reject { New-IndexEvent $root $sources $fixed $oldState $candidates 42 88 $issuer $now }
+    $indexed=New-IndexEvent $root $sources $fixed $oldState $candidates 42 7 $issuer $now
+    $state=Read-IndexState $root $indexed.status $indexed.records $clear
+    if ($state.status.sequence -ne 2 -or $state.known.Count -ne 2) { throw 'Wrong first event.' }
+    $script:calls=0
+    if (@(Get-ReleaseEventRecords $root $sources $fixed $state 42 7 $runner).Count -or
+        (New-IndexEvent $root $sources $fixed $state $candidates 42 7 $issuer ($now+180*86400)) -or $script:calls) {
+        throw 'Duplicate event was not a no-op.'
+    }
+    # A signed v1 baseline is accepted for publisher migration only, never as fresh client evidence.
+    $v1=Clone $oldState.status
+    $v1.purpose='launcher-status-v1'
+    $v1.expiresAt=$v1.issuedAt+600
+    $legacy=Read-StrictJson $initial.status
+    $v1bytes=Bytes $v1
+    $legacy.document=[Text.Encoding]::UTF8.GetString($v1bytes)
+    $legacy.signature=[Convert]::ToHexString($issuer.SignData($v1bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,
+        [Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)).ToLowerInvariant()
+    Reject { Read-Envelope $root $legacy status }
+    $fromV1=Read-IndexState $root (Bytes $legacy) $initial.records $clear
+    $upgrade=New-IndexEvent $root $sources $fixed $fromV1 $candidates 42 7 $issuer $now
+    if ((Read-IndexState $root $upgrade.status $upgrade.records $clear).status.purpose -cne 'launcher-status-v2') {
+        throw 'Failed to migrate the next event.'
+    }
+    $script:round=0
+    $script:tip=@{commit=('a'*40);state=$oldState}
+    $script:committed=@()
+    $read={ return $script:tip }
+    $publish={
+        param($expected,$change)
+        ++$script:round
+        if ($script:round -eq 1) {
+            # A reviewed withdrawal arrived after this publication had read the old head.
+            $script:tip=@{commit=('b'*40);state=(Read-IndexState $root $initial.status $initial.records $blocked)}
+            return $false
+        }
+        if ($expected -cne $script:tip.commit) { throw 'Wrong expected parent.' }
+        $query=New-CommitRequest $expected $change
+        if ($query.variables.input.expectedHeadOid -cne $expected -or $query.variables.input.fileChanges.additions.Count -ne 2) {
+            throw 'Missing atomic compare-and-swap.'
+        }
+        $next=Read-IndexState $root $change.status $change.records $blocked
+        $script:committed+=@($next)
+        $script:tip=@{commit=('c'*40);state=$next}
+        if ($script:round -eq 3) { throw 'Simulate lost success response.' }
+        return $true
+    }
+    Publish-IndexEvent $root $sources $fixed $candidates 42 7 $issuer $read $publish {}
+    if ($script:committed.Count -ne 2 -or $script:committed[0].known.Count -ne 0 -or
+        $script:committed[0].status.sequence -ne 2 -or $script:tip.state.status.sequence -ne 3 -or
+        $script:tip.state.known.Count -ne 1 -or !$script:tip.state.known.ContainsKey("42/7/$($other.id)")) {
+        throw 'Lost concurrent update or withdrawal.'
+    }
+    $script:calls=0
+    $urgent=Read-IndexState $root $indexed.status $indexed.records $blocked
+    $offline=New-IndexEvent $root $sources $fixed $urgent @() 0 0 $issuer $now
+    if (!$offline.withdrawal -or $script:calls) { throw 'Withdrawal contacted the publisher.' }
+    Reject { Read-IndexState $root $offline.status $offline.records $clear }
+    $script:attempts=0
+    Reject { Publish-IndexEvent $root $sources $fixed @() 0 0 $issuer {++$script:attempts;throw 'offline'} $publish {} }
+    if ($script:attempts -ne 5) { throw 'Unbounded retry or no retry.' }
+    $script:attempts=0
+    Reject { Publish-IndexEvent $root $sources $fixed @() 0 0 $issuer {++$script:attempts;throw 'GitHub rate limit or access denied.'} $publish {} }
+    if ($script:attempts -ne 1) { throw 'Retrying while rate limited.' }
+    $script:writeAttempt=$false
+    function Invoke-RestMethod($Method,$Uri,$MaximumRedirection,$TimeoutSec,$ContentType,$Headers,$Body) {
+        if ($Method -cne 'Post' -or $Uri -cne 'https://api.github.com/graphql' -or $MaximumRedirection -ne 0 -or
+            $TimeoutSec -ne 30 -or $ContentType -cne 'application/json') { throw 'Incorrect write target.' }
+        $write=ConvertFrom-Json $Body -AsHashtable
+        if ($write.variables.input.fileChanges.additions.Count -ne 2 -or $write.variables.input.branch.branchName -cne 'main') {
+            throw 'Expected a single commit containing both files.'
+        }
+        $script:writeAttempt=$true
+        [pscustomobject]@{data=@{createCommitOnBranch=@{commit=@{oid=('a'*40)}}}}
+    }
+    if (!(Write-ProtectedTip ('c'*40) $offline) -or !$script:writeAttempt) { throw 'Mock atomic update failed.' }
+    'PASS event-only signing, six-month idle, duplicate suppression, atomic conflict, withdrawal priority, lost response, bounded retry and migration.'
     $sample=Read-StrictJson ([IO.File]::ReadAllBytes("$PSScriptRoot/../examples/chatroute-index.example.json"))
     if ((Get-CanonicalHash $sample.source) -cne $sample.profile.ruleSha256) { throw 'Stale sample.' }
     if (!('ReleaseResources' -as [type])) { Add-Type -Path "$PSScriptRoot/ResourceReader.cs" }

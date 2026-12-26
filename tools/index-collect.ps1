@@ -23,6 +23,7 @@ function Read-PublicBytes([string]$Path,[int]$Limit,[switch]$Asset) {
                         $uri.Port -ne 443 -or $uri.UserInfo -or $uri.Fragment) { throw 'Unapproved redirect.' }
                     continue
                 }
+                if ([int]$reply.StatusCode -in 403,429) { throw 'GitHub rate limit or access denied.' }
                 if ($reply.StatusCode -ne 200 -or $reply.Content.Headers.ContentLength -gt $Limit) { throw 'Invalid GitHub response.' }
                 $stream=$reply.Content.ReadAsStream($stop.Token)
                 $buffer=[byte[]]::new(32768); $result=[IO.MemoryStream]::new()
@@ -130,14 +131,27 @@ function Set-RouteDefaults($Manifest) {
 function Get-ComponentRecord($Root,$Sources,$Fixed,[string]$ProgramId,[string]$Version,[long]$ReleaseId) {
     $profile=@($Root.programs | Where-Object id -CEQ $ProgramId)
     $rule=@($Sources.sources | Where-Object id -CEQ $ProgramId)
-    if ($profile.Count -ne 1 -or $rule.Count -ne 1 -or $Version -cnotmatch '^(0|[1-9]\d{0,9})(\.(0|[1-9]\d{0,9})){2}$' -or
-        ($Fixed.programs | Where-Object { $_.id -ceq $ProgramId -and $_.version -ceq $Version })) { throw 'Unreviewed or reserved component.' }
+    if ($profile.Count -ne 1 -or $rule.Count -ne 1) { throw 'Unreviewed component.' }
     $profile=$profile[0]; $rule=$rule[0]
-    if ((Get-CanonicalHash $rule) -cne $profile.ruleSha256 -or [version]$Version -lt [version]$rule.minimumVersion) { throw 'Scope mismatch.' }
+    if ((Get-CanonicalHash $rule) -cne $profile.ruleSha256) { throw 'Scope mismatch.' }
     $proof=Get-ReleaseIdentity $rule $ReleaseId
     $release=$proof.release
+    $pattern='(0|[1-9]\d{0,9})(\.(0|[1-9]\d{0,9})){2}'
+    if (!$Version -and $profile.layout.type -ceq 'assets') {
+        $parts=$rule.release.tagTemplate.Split('{version}',[StringSplitOptions]::None)
+        if ($parts.Count -ne 2) { throw 'Expected one tag version.' }
+        $tagPattern='^'+[regex]::Escape($parts[0])+'(?<component>'+$pattern+')'+[regex]::Escape($parts[1])+'$'
+        if ($release.tag_name -cnotmatch $tagPattern) { return }
+        $Version=$Matches.component
+    }
+    if (!$Version -and $profile.layout.type -ceq 'rcdata' -and
+        !($release.assets | Where-Object name -CEQ $profile.layout.asset)) { return }
+    if ($Version -and $Version -cnotmatch ('^'+$pattern+'$')) { throw 'Invalid version.' }
     $files=Get-ComponentFiles $profile $rule $release $Version
     $manifest=Read-StrictJson $files['companion.json']
+    if (!$Version) { $Version=$manifest.version }
+    if ($Version -cnotmatch ('^'+$pattern+'$') -or [version]$Version -lt [version]$rule.minimumVersion -or
+        ($Fixed.programs | Where-Object { $_.id -ceq $ProgramId -and $_.version -ceq $Version })) { throw 'Reserved or invalid version.' }
     $display=Read-StrictJson $files['companion.ui.json']
     if ($manifest.id -cne $rule.id -or $manifest.name -cne $rule.name -or $manifest.version -cne $Version -or
         $manifest.entry.runtime -cne 'exe' -or $manifest.entry.path -cne $rule.entry -or $display.id -cne $rule.id -or

@@ -6,9 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Destination,
     [Parameter(Mandatory,ParameterSetName='First')][switch]$Initialize,
     [Parameter(Mandatory,ParameterSetName='Continue')][string]$Previous,
-    [string[]]$RecordFiles=@(),
-    [string[]]$Denied=@(),
-    [ValidateRange(1,900)][int]$Lifetime=600
+    [string[]]$RecordFiles=@()
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -17,13 +15,13 @@ $null=& "$PSScriptRoot/check.ps1"
 $root=Read-StrictJson ([IO.File]::ReadAllBytes("$PSScriptRoot/../release-root.json"))
 $sources=Read-StrictJson ([IO.File]::ReadAllBytes("$PSScriptRoot/../github-sources.json"))
 $fixed=Read-StrictJson ([IO.File]::ReadAllBytes("$PSScriptRoot/../catalog.json"))
+$denied=(Read-StrictJson ([IO.File]::ReadAllBytes("$PSScriptRoot/../release-withdrawals.json"))).denied
+if ($Initialize -and (Test-Path -LiteralPath "$PSScriptRoot/../release-index/status.json")) { throw 'Do not reset the published sequence.' }
 if ($Initialize -and $Sequence -ne 1) { throw 'Initialize only sequence 1.' }
 if (Test-Path -LiteralPath $Destination) { throw 'Publish to a new directory.' }
-$prior=if (!$Initialize) { Read-Envelope $root (Read-StrictJson ([IO.File]::ReadAllBytes($Previous)) 12000) status }
+$prior=if (!$Initialize) { Read-Envelope $root (Read-StrictJson ([IO.File]::ReadAllBytes($Previous)) 12000) status -PriorStatus }
 $rows=@(foreach ($file in $RecordFiles) { Read-StrictJson ([IO.File]::ReadAllBytes($file)) })
-$result=New-ReleaseSnapshot $root $sources $fixed $rows $Denied $Sequence ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) $Lifetime $SigningKey $prior
-$issued=Read-Envelope $root (Read-StrictJson $result.status 12000) status
-if ($issued.expiresAt -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { throw 'Refresh took too long.' }
+$result=New-ReleaseSnapshot $root $sources $fixed $rows $Denied $Sequence ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) $SigningKey $prior
 [void][IO.Directory]::CreateDirectory($Destination)
 foreach ($file in 'records','status') {
     $stream=[IO.File]::Open((Join-Path $Destination "$file.json"),'CreateNew','Write','None')

@@ -3,8 +3,9 @@
 
 # Only add an already signed, approved release. The ordinary publication job never signs collected hashes.
 function New-ReleaseSnapshot($Root,$Sources,$Fixed,[array]$Records,[string[]]$Denied,
-    [long]$Sequence,[long]$Now,[long]$Lifetime,[Security.Cryptography.ECDsa]$SigningKey,$Prior) {
-    if ($Sequence -lt 1 -or $Lifetime -lt 1 -or $Lifetime -gt 900 -or $Records.Count -gt 128) { throw 'Invalid status window.' }
+    [long]$Sequence,[long]$Now,[Security.Cryptography.ECDsa]$SigningKey,$Prior,[hashtable]$Accepted=@{}) {
+    if ($Sequence -lt 1 -or $Records.Count -gt 128) { throw 'Invalid sequence or record count.' }
+    $withdrawal=$Prior -and $Denied.Count -gt $Prior.denied.Count
     if ($Prior) {
         if ($Sequence -le $Prior.sequence -or $Now -lt $Prior.issuedAt) { throw 'Replayed sequence.' }
         foreach ($v in $Prior.denied) { if ($Denied -cnotcontains $v) { throw 'Revocation lost.' } }
@@ -13,7 +14,7 @@ function New-ReleaseSnapshot($Root,$Sources,$Fixed,[array]$Records,[string[]]$De
     foreach ($v in $Denied) { if (!$revocations.Add($v)) { throw 'Repeated revocation.' } }
     if ($revocations.Contains('key:'+(Get-TextHash (Get-Point $SigningKey))) -or
         [Text.Encoding]::UTF8.GetByteCount((Get-CanonicalText $Denied)) -ge 3000) { throw 'Invalid key or revocation set.' }
-    $builds=@{}; $identities=@{}; $seen=@{}
+    $builds=@{}; $identities=@{}; $seen=@{}; $confirmed=@{}
     foreach ($envRecord in $Records) {
         $row=Read-Envelope $Root $envRecord record
         $id=$row.build.id
@@ -39,14 +40,17 @@ function New-ReleaseSnapshot($Root,$Sources,$Fixed,[array]$Records,[string[]]$De
         if ($seen.ContainsKey("$id/$release") -or ($identities.ContainsKey($release) -and $identities[$release] -cne $identity)) {
             throw 'Duplicate component or forked release.'
         }
-        # Immutable assets do not guarantee that a release is still public and stable.
-        # Refresh metadata once per release, even for suites containing several components.
-        if (!$identities.ContainsKey($release)) {
+        # A withdrawal never waits for the publisher. The client separately checks live
+        # metadata before showing a badge. Only newly added records need an online check here.
+        $previousKey="$release/$id"
+        $retained=$Accepted.ContainsKey($previousKey) -and $Accepted[$previousKey].envelope.document -ceq $envRecord.document
+        if (!$retained -and !$confirmed.ContainsKey($release)) {
             $live=Get-ReleaseIdentity $rule $row.release.id
             if ($live.commit -cne $row.build.sourceCommit -or
                 (Get-CanonicalHash $live.release) -cne (Get-CanonicalHash $row.release)) {
                 throw 'Public release no longer matches its signed record.'
             }
+            $confirmed[$release]=$true
         }
         $seen["$id/$release"]=$true
         $identities[$release]=$identity
@@ -60,9 +64,13 @@ function New-ReleaseSnapshot($Root,$Sources,$Fixed,[array]$Records,[string[]]$De
     Assert-IndexSchema $bundle bundle
     $bytes=[Text.Encoding]::UTF8.GetBytes(($bundle | ConvertTo-Json -Compress -Depth 40))
     if ($bytes.Length -gt 60000) { throw 'Record set exceeds client limit.' }
-    $status=[ordered]@{purpose='launcher-status-v1';catalog=$Root.catalog;catalogId=$Root.catalogId;
+    $status=[ordered]@{purpose='launcher-status-v2';catalog=$Root.catalog;catalogId=$Root.catalogId;
         catalogOwnerId=$Root.catalogOwnerId;rootSha256=(Get-CanonicalHash $Root);sequence=$Sequence;issuedAt=$Now;
-        expiresAt=($Now+$Lifetime);bundleSha256=(Get-ByteHash $bytes);denied=@($Denied)}
+        bundleSha256=(Get-ByteHash $bytes);denied=@($Denied)}
+    if ($Prior -and !$withdrawal -and $Prior.purpose -ceq 'launcher-status-v2' -and
+        $Prior.bundleSha256 -ceq $status.bundleSha256 -and $Prior.rootSha256 -ceq $status.rootSha256) {
+        throw 'Unchanged state. No signature needed.'
+    }
     $signed=New-Envelope $Root $status status $SigningKey
     $head=[Text.Encoding]::UTF8.GetBytes(($signed | ConvertTo-Json -Depth 8 -Compress))
     if ($head.Length -gt 12000) { throw 'Status exceeds client limit.' }

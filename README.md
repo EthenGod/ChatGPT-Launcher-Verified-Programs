@@ -11,7 +11,7 @@
 
 [来源目录](github-sources.json)已收录 ChatRoute。首个样本是 [v1.4.0](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/releases/tag/v1.4.0) 内的 ChatRoute 0.4.0。**v1.4.0 配置器发布时尚未内置这条规则**，因此仍显示“已适配”。只有内置该规则的后续构建才能在线核对。核验不会自动安装或更新程序。
 
-[签名发行索引](docs/release-index.md)可为独立程序和套件内的程序提供相同的核验依据。当前尚未启用。
+[签名发行索引](docs/release-index.md)可为独立程序和套件内的程序提供相同的核验依据。按正式发布和已批准的撤销更新，没有变更时无需续签。当前尚未启用。
 
 程序需要在配置器中修改设置时，请同时提交[设置审核规则](docs/settings.md)。只提交公开定义，不上传本机设置。
 

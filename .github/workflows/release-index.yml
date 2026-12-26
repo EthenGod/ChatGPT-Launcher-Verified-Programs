@@ -1,0 +1,44 @@
+name: Publish signed release index
+on:
+  workflow_dispatch:
+    inputs:
+      repository_id:
+        description: Reviewed source repository ID
+        required: true
+        type: string
+      release_id:
+        description: Published release ID
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths: [release-withdrawals.json]
+
+permissions: {}
+jobs:
+  index:
+    if: github.repository_id == '1506028113' && github.ref == 'refs/heads/main' && vars.RELEASE_INDEX_ENABLED == 'true'
+    environment: verified-index
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      SOURCE_ID: ${{ inputs.repository_id }}
+      RELEASE_NUMBER: ${{ inputs.release_id }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Inspect published assets without running them
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.RECORD_SIGNING_KEY }}
+        run: ./tools/run-index-event.ps1 -Phase Collect
+      - name: Publish both files against the observed main commit
+        shell: pwsh
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.STATUS_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/run-index-event.ps1 -Phase Publish

@@ -24,22 +24,36 @@
 1. [记录签发工具](../tools/sign-release.ps1)只接受已审核的程序 ID、三段版本、数字发行 ID、签名对象和新文件路径。先检查 GitHub 仓库、不可变正式版及标签指向的提交。只使用 GitHub API 提供的数字附件 ID。核对下载长度与 SHA-256。采集后再次检查仓库、发行及标签。拒绝草稿、测试版、同版换包和全零提交。
 2. `assets` 按版本展开审核过的附件名。每个附件最大 8 MiB。核对每个文件的原始字节。`rcdata` 只读解析最大 64 MiB 的 PE 文件，按资源编号提取单一语言的二进制数据。单项最大 8 MiB。[读取器](../tools/ResourceReader.cs)不加载 DLL 或执行下载的程序。禁止自定义提取脚本。
 3. 核对真实清单、展示文件和入口身份。将版本还原到审核基线后核对启动规则摘要。只有 ChatRoute 允许还原特定的端口、开关和提权配置。内嵌组件用还原真实版本后的规范化清单。若有旧附件，按原格式核对完整摘要。冲突即停止。
-4. [状态签发工具](../tools/sign-status.ps1)独立校验签名和审核范围。续签时按仓库和发行合并查询，再次核实公开状态、附件摘要和提交。发行身份相同才可复用，不重复下载文件。同版跨发行须有完全相同的组件摘要。组件版本可与套件版本不同。多版可并存。
-5. 只允许单一写入者。首次使用 `-Initialize -Sequence 1`。以后从受保护的最新存档传入 `-Previous`，序号严格递增。传入要保留的全部记录及累计撤销名单。未传入的记录不发布。移除被撤销的记录。发生限流或状态不明时停止续签，不能使用镜像或未核对的数据代替。紧急撤销可以只发空记录集和完整撤销名单。
+4. [事件处理器](../tools/index-events.ps1)只接收仓库和发行的数字 ID。程序范围来自本目录，版本来自已批准的标签模板或实际内嵌清单。提交方不能传入待签摘要、下载地址、代码或私钥。一个发行可收录多个组件，同版跨发行必须保持组件摘要不变。
+5. [发布工具](../tools/index-publish.ps1)每次重新读取受保护的 `main`。核验上次状态、记录集原始摘要、每条签名和累计撤销。只对新增记录联网复查公开发行。撤销不依赖发行方在线。客户端另行核对当前公开状态。
+
+## 两个自动触发入口
+
+[工作流](../.github/workflows/release-index.yml)默认关闭。没有定时器，也不需要常驻服务。即使半年没有发行，也不用重签。范围内的正常发行不需要逐版提目录 PR。
+
+- 正式发布后，受信任的通知端给目录的 `release-index.yml` 发送 [workflow_dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)。只接受主分支。输入 `repository_id` 和 `release_id` 为十进制字符串。打包者可以参考启动器的通知工作流 `.github/workflows/notify-release-index.yml`。来源仓库单独启用，不能把目录令牌交给不可信的项目或 PR。外部维护者可用目录方受控的通知端代发相同事件。
+- 撤销时把新条目加入[累计撤销名单](../release-withdrawals.json)。按撤销流程独立审核后合入 `main`。该文件变化会触发发布。不要删除以前的撤销。签名提交完成前，客户端若发现名单不同会暂停匹配。
+- 撤销优先于发行。遇到并发写入，先提交撤销，再重新读最新目录并筛掉被撤销项。两份文件使用同一笔 [GitHub 分支提交](https://docs.github.com/en/graphql/reference/mutations#createcommitonbranch)，要求分支头仍是读取时的完整提交号。冲突或回执丢失后重新计算，最多五轮。重复事件和空变更都不签名、不写提交。没有强制推送。
+- 受保护数据、脚本或工作流在执行期间改变时停止，改用新审核提交重试。限流、断网或权限不足时保留上一次文件。查看工作流结果，恢复后可重新运行同一事件。通知端收到受理回执不代表目录已发布。GitHub 自动化若未产生 [release 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)，由受保护的发布流程直接投递上述两个编号。
+
+## 首次启用和换根
+
+1. 用受保护的目录提交审核来源、信任根和客户端。不要从 PR 或发布包执行工具。先准备两把不同的密钥。使用 PowerShell 7.5 及以上版本。示例中的 `$statusKey` 是受保护进程内的 `ECDsa` 对象。
+2. 用下列命令初始化一次。连同审核材料独立检查首次基线。发布 `release-index/status.json` 和 `release-index/records.json`，序号从 1 开始。自动化拒绝在缺少基线时自行初始化。换根时提高根代数，保留累计撤销和序号历史。使用 `-Previous` 核对旧签名，确保旧公钥仍能读取。换根需要另审，不是自动发行事件。
+3. 在目录仓库中限制 `verified-index` 环境只允许受保护的 `main`，审核工作流、签发工具和撤销清单的写入权限。分开保管 `RECORD_SIGNING_KEY` 与 `STATUS_SIGNING_KEY`。工作流各步骤只读自己的密钥，使用环境机密提供的 Base64 PKCS#8。不得写入仓库、日志、缓存或构建产物。记录步骤不接收发布令牌。撤销事件不运行记录步骤。临时执行器是同一信任边界。若需硬件隔离，应另接托管签名服务。
+4. 确认受保护的发布身份有权原子更新这两个文件，不要关闭分支保护。检查通知端的 `release-index-notifier` 环境、受保护标签、仅限目标目录 Actions 权限的 `INDEX_DISPATCH_TOKEN`，不授予内容写权限。密钥只保存在目录端。双方完成演练后再分别开启仓库变量 `RELEASE_INDEX_ENABLED=true`。本仓库未提供生产密钥，也没有替任何程序启用授权。
 
 ```powershell
-./tools/sign-release.ps1 -ProgramId $programId -Version $componentVersion -ReleaseId $releaseId -SigningKey $recordKey -Destination $newRecord
-# 以下命令在另一个受保护的作业中执行
-./tools/sign-status.ps1 -RecordFiles $allRecords -Previous $previousStatus -Sequence $nextSequence -Denied $denied -SigningKey $statusKey -Destination $newDirectory
+./tools/sign-status.ps1 -Initialize -Sequence 1 -SigningKey $statusKey -Destination $newDirectory
 ```
 
 ## 分发与撤销
 
-- 把同一批 `release-index/records.json` 和 `release-index/status.json` 作为一个提交发布。独立服务先完整写入记录集，再切换状态。镜像原样提供两份文件。不要改变换行、顺序或编码。状态禁止长缓存。文件不同步时停止匹配。
-- 记录签名用途为 `launcher-record-v1`，含目录身份、授权范围摘要、仓库、发行、标签、提交、所有附件以及程序的入口、清单、展示和依赖摘要。状态用途为 `launcher-status-v1`，含根摘要、序号、签发和过期时间、记录集原始字节摘要和撤销名单。状态有效期默认 600 秒，最多 900 秒。过期必须降级。计划任务不能保证按时续签。
+- 记录集必须保持原始字节。镜像只提供 `records.json`。不要改换行、顺序和编码。客户端只从已核实数字身份的官方目录读取当前提交，再按完整提交号获取根、累计撤销名单和签名状态。镜像没有签发或选择最新状态的权限。
+- 记录签名用途为 `launcher-record-v1`，含目录身份、授权范围摘要、仓库、发行、标签、提交、全部附件及各组件摘要。新状态用途为 `launcher-status-v2`，含根摘要、序号、事件时间、记录集原始字节摘要和累计撤销。不再由过期时间决定签名是否需要续期。旧版短期状态只能作为发布端迁移基线，先验签并继承历史，等下一次真实变更才写入新版状态。
 - 签名覆盖 `document` 字符串解码后的 UTF-8 原文，使用 ECDSA SHA-256 与 IEEE P1363 固定宽度格式。规范化摘要按键名序数排序，保留数组顺序，使用紧凑 UTF-8 JSON，无 BOM，末尾一个 LF。具体算法见[共用工具](../tools/index-common.ps1)。状态上限 12000 字节，记录集最多 128 条且不超过 60000 字节。
 - 分别用 `id:程序ID`、`build:程序ID@版本`、`rule:规则摘要`、`project:程序ID`、`settings:程序ID` 和 `key:密钥ID` 撤销程序、构建、来源规则、项目、设置或密钥。名单最多 32 项，紧凑 JSON 小于 3000 字节。超限时停止签发，先升级协议，不能删去旧撤销。
-- 客户端保存已见的序号和撤销记录，拒绝时钟回退、旧序号和同序号换内容。离线时无法保证即时撤销。记录和状态同时通过也要重新核对本机文件。普通入口继续启动。更换镜像或清理缓存不影响已知撤销。
+- 每次显示前核对本机文件。客户端只短时复用最近的在线证据。手动刷新和打开链接须联网确认当前目录及发行仍公开、不可变、非测试版，标签与提交未变。关闭回源时不能仅凭镜像授信。客户端保存已见的序号和撤销记录，拒绝时钟回退、旧序号和同序号换内容。离线时无法保证即时撤销。普通入口继续启动。更换镜像或清理缓存不影响已知撤销。
 
 ## 迁移与验证
 

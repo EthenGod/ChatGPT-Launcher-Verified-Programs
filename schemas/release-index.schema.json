@@ -16,6 +16,9 @@
     },
     {
       "$ref": "#/$defs/bundle"
+    },
+    {
+      "$ref": "#/$defs/withdrawals"
     }
   ],
   "$defs": {
@@ -326,13 +329,12 @@
         "rootSha256",
         "sequence",
         "issuedAt",
-        "expiresAt",
         "bundleSha256",
         "denied"
       ],
       "properties": {
         "purpose": {
-          "const": "launcher-status-v1"
+          "const": "launcher-status-v2"
         },
         "catalog": {
           "const": "EthenGod/ChatGPT-Launcher-Verified-Programs"
@@ -353,11 +355,6 @@
           "maximum": 9007199254740991
         },
         "issuedAt": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "expiresAt": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
@@ -485,6 +482,92 @@
     "digest": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "previousStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "purpose",
+        "catalog",
+        "catalogId",
+        "catalogOwnerId",
+        "rootSha256",
+        "sequence",
+        "issuedAt",
+        "expiresAt",
+        "bundleSha256",
+        "denied"
+      ],
+      "properties": {
+        "purpose": {
+          "const": "launcher-status-v1"
+        },
+        "catalog": {
+          "const": "EthenGod/ChatGPT-Launcher-Verified-Programs"
+        },
+        "catalogId": {
+          "const": 1506028113
+        },
+        "catalogOwnerId": {
+          "const": 168217836
+        },
+        "rootSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "issuedAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "bundleSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "denied": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^((key|rule):[a-f0-9]{64}|(project|settings|id):[a-z0-9.-]+|build:[a-z0-9.-]+@[0-9]+\\.[0-9]+\\.[0-9]+)$",
+            "maxLength": 170
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "withdrawals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "denied"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "denied": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^((key|rule):[a-f0-9]{64}|(project|settings|id):[a-z0-9.-]+|build:[a-z0-9.-]+@[0-9]+\\.[0-9]+\\.[0-9]+)$",
+            "maxLength": 170
+          },
+          "uniqueItems": true
+        }
+      }
     }
   }
 }

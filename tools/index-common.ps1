@@ -126,7 +126,7 @@ function New-Envelope($Root,$Document,[ValidateSet('status','record')]$Role,[Sec
         [Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)
     [ordered]@{keyId=(Get-TextHash $point);document=$text;signature=[Convert]::ToHexString($sig).ToLowerInvariant()}
 }
-function Read-Envelope($Root,$Envelope,[ValidateSet('status','record')]$Role) {
+function Read-Envelope($Root,$Envelope,[ValidateSet('status','record')]$Role,[switch]$PriorStatus) {
     Assert-IndexSchema $Envelope envelope
     $match=@($Root.keys | Where-Object { $_.role -ceq $Role -and (Get-TextHash $_.publicKey) -ceq $Envelope.keyId })
     if ($match.Count -ne 1) { throw 'Unknown signer.' }
@@ -138,7 +138,12 @@ function Read-Envelope($Root,$Envelope,[ValidateSet('status','record')]$Role) {
             throw 'Bad signature.'
         }
         $doc=Read-StrictJson $bytes 24000
-        Assert-IndexSchema $doc $Role
+        if ($PriorStatus -and $Role -ceq 'status' -and $doc.purpose -ceq 'launcher-status-v1') {
+            Assert-IndexSchema $doc previousStatus
+            if ($doc.expiresAt -le $doc.issuedAt -or $doc.expiresAt-$doc.issuedAt -gt 900) {
+                throw 'Invalid prior status window.'
+            }
+        } else { Assert-IndexSchema $doc $Role }
         return $doc
     } finally { $key.Dispose() }
 }
