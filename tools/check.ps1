@@ -6,7 +6,10 @@ param(
     [string]$Sources = "$PSScriptRoot/../github-sources.json",
     [string]$Settings = "$PSScriptRoot/../settings-rules.json",
     [string]$Build,
-    [string]$Projects = "$PSScriptRoot/../trusted-projects.json"
+    [string]$Projects = "$PSScriptRoot/../trusted-projects.json",
+    [string]$ReleaseRoot = "$PSScriptRoot/../release-root.json",
+    [string]$Withdrawals = "$PSScriptRoot/../release-withdrawals.json",
+    [string]$ClientRoot
 )
 $ErrorActionPreference = 'Stop'
 
@@ -139,5 +142,24 @@ if ($Build) {
         throw 'Baseline launch policy differs.'
     }
     Test-SameSet @($record.files.psbase.Keys) $rule.dependencies
+}
+. "$PSScriptRoot/index-common.ps1"
+$authority=Read-StrictJson ([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $ReleaseRoot).Path))
+Assert-ReleaseRoot $authority $github $trusted $permissions
+$revoked=Read-StrictJson ([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Withdrawals).Path))
+Assert-IndexSchema $revoked withdrawals
+if ([Text.Encoding]::UTF8.GetByteCount((Get-CanonicalText $revoked.denied)) -ge 3000) { throw 'Revocation list too large.' }
+foreach ($profile in $authority.programs) {
+    if (!$profile.project -and !($fixed.programs | Where-Object id -CEQ $profile.id)) {
+        throw 'A source-only index entry needs a reviewed fixed program.'
+    }
+}
+if ($ClientRoot) {
+    # Compare data only. Never compile or run the client checkout.
+    $header=Get-Content -Raw -LiteralPath $ClientRoot
+    $embedded=[regex]::Matches($header,'(?m)^inline constexpr char PinnedRoot\[\]=R"root\(([^\r\n]+)\)root";\r?$')
+    if ($embedded.Count -ne 1) { throw 'Expected exactly one pinned client root.' }
+    $client=Read-StrictJson ([Text.Encoding]::UTF8.GetBytes($embedded[0].Groups[1].Value))
+    if ((Get-CanonicalHash $client) -cne (Get-CanonicalHash $authority)) { throw 'Client and catalogue roots differ.' }
 }
 'PASS offline structure and consistency checks'

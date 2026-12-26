@@ -4,6 +4,7 @@ $examples = "$PSScriptRoot/../examples"
 $sourcePath = "$examples/github-sources.json"
 $sampleFiles = @{
     Catalog = "$examples/catalog.json"
+    ReleaseRoot = "$examples/release-root.json"
     Sources = $sourcePath
     Settings = "$examples/settings-rules.json"
     Build = "$examples/timer.build.json"
