@@ -5,7 +5,8 @@ param(
     [string]$Catalog = "$PSScriptRoot/../catalog.json",
     [string]$Sources = "$PSScriptRoot/../github-sources.json",
     [string]$Settings = "$PSScriptRoot/../settings-rules.json",
-    [string]$Build
+    [string]$Build,
+    [string]$Projects = "$PSScriptRoot/../trusted-projects.json"
 )
 $ErrorActionPreference = 'Stop'
 
@@ -94,6 +95,18 @@ foreach ($rule in $github.sources) {
             if (!$names.Add($value.Replace('{version}', $rule.minimumVersion))) { throw 'Ambiguous asset names.' }
         }
     }
+}
+# A project is one complete, separately approved rule, never an owner or repository wildcard.
+$trusted = Read-Record $Projects 'github-sources'
+$seenProjects = @{}
+foreach ($project in $trusted.sources) {
+    if ($seenProjects.ContainsKey($project.id)) { throw 'Duplicate trusted project.' }
+    $seenProjects[$project.id] = $true
+    $source = $rules[$project.id]
+    if (!$source -or ![string]::Equals(
+        (ConvertTo-Json -InputObject $source -Depth 20 -Compress),
+        (ConvertTo-Json -InputObject $project -Depth 20 -Compress),
+        [StringComparison]::Ordinal)) { throw 'Trusted project must copy the complete approved source rule.' }
 }
 $permissions = Read-Record $Settings 'settings-rules'
 $seenSettings = @{}
