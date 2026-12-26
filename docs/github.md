@@ -1,6 +1,6 @@
 # GitHub 仓库核验规范 v1
 
-配置器先检查内置的来源规则，再联网核对本机文件是否匹配指定仓库的对应的不可变正式版。来源匹配不代表维护者逐版审查过代码，也不证明程序安全或可用。
+配置器先检查内置的来源规则，再联网核对本机文件是否匹配指定仓库中对应的不可变正式版。来源匹配不代表维护者逐版审查过代码，也不证明程序安全或可用。
 
 ## 两种授信对象
 
@@ -81,20 +81,14 @@ GitHub 允许更改哪个版本标为 Latest。最低版本只限制下界，不
 
 ## 离线检查
 
-在仓库根目录用 PowerShell 检查 JSON 结构。以下命令已在 PowerShell 7.7 验证。前两行核对两个正式目录，后两行核对示例。
-
-```powershell
-Test-Json -LiteralPath ./catalog.json -SchemaFile ./schemas/catalog.schema.json
-Test-Json -LiteralPath ./github-sources.json -SchemaFile ./schemas/github-sources.schema.json
-Test-Json -LiteralPath ./examples/github-sources.json -SchemaFile ./schemas/github-sources.schema.json
-Test-Json -LiteralPath ./examples/timer.build.json -SchemaFile ./schemas/github-build.schema.json
-```
-
-均应返回 `True`。再使用受信任版本的[离线检查脚本](../tools/check.ps1)检查重复键、重复 ID、版本数值、路径冲突、附件覆盖和示例的关联关系。两个目录和构建清单各自不超过 60000 字节，使用 UTF-8 无 BOM。
+在仓库根目录用 PowerShell 7.4 或更高版本运行以下命令。第一条检查正式目录。后两条用独立示例检查项目授权、发布清单和设置权限。正式名单为空时也能运行。
 
 ```powershell
 ./tools/check.ps1
-./tools/check.ps1 -Sources ./examples/github-sources.json -Build ./examples/timer.build.json
+./tools/test-projects.ps1
+./tools/test-settings.ps1
 ```
 
-检查外部 PR 时，使用已审核版本的脚本和 Schema，通过 `-Catalog`、`-Sources`、`-Build` 传入待查的本地 JSON 文件。不要运行投稿者提供的代码。脚本不联网，不确认仓库归属、真实附件或本机文件摘要，也不授予验证等级。
+[离线检查脚本](../tools/check.ps1)核对格式、重复键和 ID、版本、路径冲突、附件覆盖和规则关联。各目录与构建清单都不超过 60000 字节，使用 UTF-8 无 BOM。全零提交号仅用于测试包，不能用于审核发布。
+
+检查外部 PR 时，使用已审核的脚本与 Schema。用 `-Catalog`、`-Sources`、`-Projects` 和 `-Settings` 指定相互关联的目录文件。可用 `-Build` 附上构建清单。不要运行投稿者提供的代码。脚本不联网，不确认仓库归属、真实附件或本机文件摘要，也不授予验证等级。

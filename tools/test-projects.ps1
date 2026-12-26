@@ -1,12 +1,19 @@
 #requires -Version 7.4
 $ErrorActionPreference = 'Stop'
-$sourcePath = "$PSScriptRoot/../examples/github-sources.json"
+$examples = "$PSScriptRoot/../examples"
+$sourcePath = "$examples/github-sources.json"
+$sampleFiles = @{
+    Catalog = "$examples/catalog.json"
+    Sources = $sourcePath
+    Settings = "$examples/settings-rules.json"
+    Build = "$examples/timer.build.json"
+}
 $temp = [IO.Path]::GetTempFileName()
 function Test-ProjectSet($Items, [bool]$Valid) {
     $data = @{schemaVersion=1; sources=@($Items)}
     [IO.File]::WriteAllText($temp, (ConvertTo-Json -InputObject $data -Depth 20))
     try {
-        & "$PSScriptRoot/check.ps1" -Sources $sourcePath -Projects $temp | Out-Null
+        & "$PSScriptRoot/check.ps1" @sampleFiles -Projects $temp | Out-Null
     } catch {
         if ($Valid -or $_.Exception.Message -notmatch 'Duplicate trusted project|Trusted project must copy|Found duplicates') { throw }
         return
@@ -30,7 +37,12 @@ try {
         }
         Test-ProjectSet $changed $false
     }
-    'PASS project scope and withdrawal'
+    $build = Get-Content -LiteralPath $sampleFiles.Build -Raw | ConvertFrom-Json -AsHashtable
+    $build.sourceCommit = '0' * 40
+    if (Test-Json -Json ($build | ConvertTo-Json -Depth 10) -ErrorAction SilentlyContinue -SchemaFile "$PSScriptRoot/../schemas/github-build.schema.json") {
+        throw 'Test package accepted as a release.'
+    }
+    'PASS project scope, withdrawal and test-only commit rejection'
 } finally {
     [IO.File]::Delete($temp)
 }
