@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $sampleFiles = @{
     Catalog = "$root/examples/catalog.json"
+    ReleaseRoot = "$root/examples/release-root.json"
     Sources = "$root/examples/github-sources.json"
     Projects = "$root/examples/github-sources.json"
 }
