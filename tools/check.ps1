@@ -101,7 +101,7 @@ foreach ($item in $permissions.rules) {
     $key = "$($item.scope)/$($item.id)@$($item.version)"
     if ($seenSettings.ContainsKey($key)) { throw 'Duplicate settings rule.' }
     $seenSettings[$key] = $true
-    if ($item.keys -imatch '^(requestElevation|priority|entry|arguments|hostPath|workingDirectory|runtime|command|executable|dependsOn)$') {
+    if ($item.keys -imatch '^(requestElevation|priority|entry|arguments|hostPath|workingDirectory|runtime|command|executable|dependsOn|constructor|prototype)$') {
         throw 'Settings cannot grant execution privileges.'
     }
     if ($item.scope -ceq 'fixed') {

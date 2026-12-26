@@ -5,7 +5,7 @@
 ## 提交材料
 
 1. 按[贡献说明](../CONTRIBUTING.md)提供真实发布和程序来源。在同一个 PR 附 [规则](../schemas/settings-rules.schema.json)。[样例](../examples/settings-rules.json)中的 ID 和摘要仅供测试。
-2. 对照正式构建的 v2 启动清单逐项复查 `settings`。列出字段名、类型、范围、默认值、条件、用途和生效方式。检查参数位置和配置读取代码。只允许已有的固定参数值或限定的配置字段。不能开放命令、解释器、入口、提权、启动优先级、依赖或核验信息。
+2. 对照正式构建的 v2 启动清单逐项复查 `settings`。列出字段名、类型、范围、默认值、条件、用途和生效方式。检查参数位置和配置读取代码。只允许已有的固定参数值或限定的配置字段。不能开放命令、解释器、入口、提权、启动优先级、依赖或核验信息。字段名不能使用 `constructor` 和 `prototype`，也不能通过改变大小写来使用保留名称。
 3. `fixed` 绑定相同 ID、版本与 `manifestSha256`。`github` 绑定来源 ID、`minimumVersion` 与 `launchPolicySha256`。把相应摘要原样填入 `policySha256`。摘要覆盖完整启动政策和设置定义。审核后把获准的字段写入 `keys`。不要提交用户值。
 4. 用 PowerShell 7.4 以上运行 `./tools/check.ps1` 和 `./tools/test-settings.ps1`。离线结构校验不能代替独立审核。还要在配置器中验证边界值、未授权字段、错误文件、权限变动和撤销。
 

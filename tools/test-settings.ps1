@@ -22,6 +22,7 @@ try {
     Test-Policy @($a,$a) $false
     Test-Policy @($b,$b) $false
     foreach ($action in @({$it.keys=@('priority')}, {$it.keys=@('requestElevation')}, {$it.keys=@('x','x')},
+        {$it.keys=@('constructor')}, {$it.keys=@('pRototype')},
         {$it.policySha256='0'*64}, {$it.id='org.example.other'}, {$it.version='0.0.0'}, {$it.extra='unexpected'})) {
         foreach ($item in @($a,$b)) {
             $it = $item.Clone()
