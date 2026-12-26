@@ -2,15 +2,20 @@
 # No online requests or changes to any of the catalogs.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$fixed = (Get-Content -Raw "$root/catalog.json" | ConvertFrom-Json).programs[0]
-$github = (Get-Content -Raw "$root/github-sources.json" | ConvertFrom-Json).sources[0]
+$sampleFiles = @{
+    Catalog = "$root/examples/catalog.json"
+    Sources = "$root/examples/github-sources.json"
+    Projects = "$root/examples/github-sources.json"
+}
+$fixed = (Get-Content -Raw $sampleFiles.Catalog | ConvertFrom-Json).programs[0]
+$github = (Get-Content -Raw $sampleFiles.Sources | ConvertFrom-Json).sources[0]
 $temp = [IO.Path]::GetTempFileName()
 function Test-Policy([array]$Rules, [bool]$Accept) {
     $doc = @{schemaVersion=1; rules=$Rules} | ConvertTo-Json -Depth 10
     [IO.File]::WriteAllText($temp, $doc)
     $success = $false
     try {
-        $null = & "$PSScriptRoot/check.ps1" -Settings $temp
+        $null = & "$PSScriptRoot/check.ps1" @sampleFiles -Settings $temp
         $success = $true
     } catch { if ($Accept) { throw } }
     if ($success -ne $Accept) { throw 'Unexpected review result' }

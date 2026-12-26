@@ -1,6 +1,12 @@
 # GitHub 仓库核验规范 v1
 
-配置器先检查内置的来源规则，再联网核对本机文件是否匹配指定仓库的最新不可变正式版。来源匹配不代表维护者逐版审查过代码，也不证明程序安全或可用。
+配置器先检查内置的来源规则，再联网核对本机文件是否匹配指定仓库中对应的不可变正式版。来源匹配不代表维护者逐版审查过代码，也不证明程序安全或可用。
+
+## 两种授信对象
+
+- 可信程序按固定构建离线核对。要标明其他版本的发布来源，须独立核实公开源码、发布者、仓库、程序 ID 和真实构建，登记来源规则。程序自报的网址不授信。
+- 可信项目另审发布流程。按[贡献指南](../CONTRIBUTING.md)把同一条完整规则列入 [项目目录](../trusted-projects.json)，沿用来源 Schema。配置器独立固定来源与项目快照，并核对在线目录。符合范围的后续正式版显示“已验证”，详情注明按项目核验。同仓其他组件不继承。普通来源不会自动升级。
+- 项目授权撤销或不一致时停用该项目证明。仅登记来源且没有可信程序或项目依据时，不显示核验标记。程序设置和提权仍需各自审核。
 
 ## 开发者如何选择
 
@@ -65,9 +71,9 @@ ChatRoute 随配置器分发，配置器写入本机代理端口和提权选项�
 
 1. 先查配置器独立审核并固定的目录快照。已收录的 ID 和版本只按固定构建判断。摘要不符时不得改走 GitHub。仅对未被固定的版本使用明确批准的 GitHub 规则。程序不能自行指定来源。
 2. 独立固定来源目录与审核提交的摘要，联网结果无权改写规则。只查询已批准仓库的公开元数据。核对 `full_name`、`id`、`owner.id` 和仓库状态。仓库改名、转移、删除重建、变为私有或停用时停止匹配。不得跟随仓库重定向。显示结果前再次确认发布属于同一仓库。
-3. 使用 [GET /repos/{owner}/{repo}/releases/latest](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 返回的正式版。要求已发布、`draft=false`、`prerelease=false`、`immutable=true`。记录本次 Release ID、标签及附件 ID。只使用同一发布中的 `uploaded` 附件，要求 `digest` 为 `sha256:` 加 64 位十六进制。不得拼接不同发布的结果。
-4. 核对最低版本、程序身份、入口、发布文件、启动规则和全部依赖。展示文件的开发者须与审核记录一致，项目地址须指向记录中的 GitHub 仓库。路径按 Windows 规则查重，拒绝别名冲突、保留设备名、目录越界和重解析点。沿用固定构建的文件大小、数量和注册覆盖限制。仅标明发布来源匹配，不能声称已逐版人工审核。
-5. 查询超时、限流、证书异常、缺少摘要、名称重复、版本不符或任何文件无法确认时，均不给出 GitHub 匹配结果。不回退到其他标签、缓存的成功结果或可变分支。不影响普通启动和已有的固定构建核验。
+3. 按标签核对独立附件。构建清单先看最新正式版，必要时在有限范围内查找对应版本。只按程序版本查找，命中后任何摘要或身份错误均停止。要求已发布、`draft=false`、`prerelease=false`、`immutable=true`。记录本次 Release ID、标签及附件 ID。只使用同一发布中的 `uploaded` 附件，要求 `digest` 为 `sha256:` 加 64 位十六进制。不得拼接不同发布的结果。
+4. 核对最低版本、程序身份、入口、发布文件、启动规则和全部依赖。展示文件的开发者须与审核记录一致，项目地址须指向记录中的 GitHub 仓库。路径按 Windows 规则查重，拒绝别名冲突、保留设备名、目录越界和重解析点。沿用固定构建的文件大小、数量和注册覆盖限制。按授信对象显示标记，不得声称已逐版人工审核。
+5. 查询超时、限流、证书异常、缺少摘要、名称重复、版本不符或任何文件无法确认时，均不给出 GitHub 匹配结果。失败后不沿用旧结果。只允许短期复用同一份有效证明，本地文件须重查。打开链接时重新核验。不影响普通启动和已有的固定构建核验。
 
 GitHub 允许更改哪个版本标为 Latest。最低版本只限制下界，不能证明没有回退。同一程序版本换了摘要或检测到回退时需人工复核。已安装版本较旧时，未匹配最新正式版不能说明本机文件被篡改。联网实现须独立处理历史记录和撤销，不能把最新版本号直接当作信任依据。
 
@@ -75,20 +81,14 @@ GitHub 允许更改哪个版本标为 Latest。最低版本只限制下界，不
 
 ## 离线检查
 
-在仓库根目录用 PowerShell 检查 JSON 结构。以下命令已在 PowerShell 7.7 验证。前两行核对两个正式目录，后两行核对示例。
-
-```powershell
-Test-Json -LiteralPath ./catalog.json -SchemaFile ./schemas/catalog.schema.json
-Test-Json -LiteralPath ./github-sources.json -SchemaFile ./schemas/github-sources.schema.json
-Test-Json -LiteralPath ./examples/github-sources.json -SchemaFile ./schemas/github-sources.schema.json
-Test-Json -LiteralPath ./examples/timer.build.json -SchemaFile ./schemas/github-build.schema.json
-```
-
-均应返回 `True`。再使用受信任版本的[离线检查脚本](../tools/check.ps1)检查重复键、重复 ID、版本数值、路径冲突、附件覆盖和示例的关联关系。两个目录和构建清单各自不超过 60000 字节，使用 UTF-8 无 BOM。
+在仓库根目录用 PowerShell 7.4 或更高版本运行以下命令。第一条检查正式目录。后两条用独立示例检查项目授权、发布清单和设置权限。正式名单为空时也能运行。
 
 ```powershell
 ./tools/check.ps1
-./tools/check.ps1 -Sources ./examples/github-sources.json -Build ./examples/timer.build.json
+./tools/test-projects.ps1
+./tools/test-settings.ps1
 ```
 
-检查外部 PR 时，使用已审核版本的脚本和 Schema，通过 `-Catalog`、`-Sources`、`-Build` 传入待查的本地 JSON 文件。不要运行投稿者提供的代码。脚本不联网，不确认仓库归属、真实附件或本机文件摘要，也不授予验证等级。
+[离线检查脚本](../tools/check.ps1)核对格式、重复键和 ID、版本、路径冲突、附件覆盖和规则关联。各目录与构建清单都不超过 60000 字节，使用 UTF-8 无 BOM。全零提交号仅用于测试包，不能用于审核发布。
+
+检查外部 PR 时，使用已审核的脚本与 Schema。用 `-Catalog`、`-Sources`、`-Projects` 和 `-Settings` 指定相互关联的目录文件。可用 `-Build` 附上构建清单。不要运行投稿者提供的代码。脚本不联网，不确认仓库归属、真实附件或本机文件摘要，也不授予验证等级。

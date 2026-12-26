@@ -6,8 +6,8 @@
 
 | 核验类型 | 审核什么 | 新版本如何处理 |
 | --- | --- | --- |
-| 固定构建 | 特定版本的 EXE、清单、展示文件和依赖 | 换构建后重新提 PR，支持离线核验 |
-| GitHub 仓库 | 发布者、仓库身份、发布规则和首个样本 | 符合原规则的新正式版无需重复提 PR |
+| 可信程序 | 固定版本的入口、清单、展示文件和依赖 | 精确匹配显示“已验证”。关联经过核实的开源仓库后，其他符合发布规则的正式版显示“发布来源匹配” |
+| [可信项目](trusted-projects.json) | 单个程序的仓库、发布者、发布流程、启动规则和真实样本 | 后续符合规则的正式版也显示“已验证”。不代表逐版人工审核 |
 
 [来源目录](github-sources.json)已收录 ChatRoute。首个样本是 [v1.4.0](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/releases/tag/v1.4.0) 内的 ChatRoute 0.4.0。**v1.4.0 配置器发布时尚未内置这条规则**，因此仍显示“已适配”。只有内置该规则的后续构建才能在线核对。核验不会自动安装或更新程序。
 
@@ -30,6 +30,6 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\ChatRoute.exe, .\sdk\WinDivert.dll
 
 配置器还会核对启动清单。它使用随版本内置的目录快照。在支持验证的配置器中，点程序详情里的“验证记录”，即可查看该版本使用的目录。也可以从对应版本源码中的 `src/VerifiedPrograms.json` 查看 `commit` 字段。参见[首份快照](https://github.com/EthenGod/ChatGPT-Proxy-Launcher/blob/8f48d90e6c75e19f200eb711bb9cbc61123d3923/src/VerifiedPrograms.json)。目录更新或撤销后，旧配置器仍使用原快照。
 
-请从可信来源获取配置器。固定构建使用本地快照。GitHub 来源还要核对最新不可变正式版和当前来源目录。目录可撤销已有来源，无法给旧配置器增加新来源。核验结果只说明指定文件在检查时匹配，不保证安全、兼容或运行成功。
+请从可信来源获取配置器。固定构建使用本地快照。GitHub 来源还要核对对应的不可变正式版和当前授权。目录可撤销已有来源，无法给旧配置器增加新来源。核验结果只说明指定文件在检查时匹配，不保证安全、兼容或运行成功。
 
 发现异常可在[这里反馈](https://github.com/EthenGod/ChatGPT-Launcher-Verified-Programs/issues)。请提供 ID、版本和校验值，隐去个人信息。
